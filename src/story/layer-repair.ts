@@ -10,7 +10,7 @@ export type LayerRepair = {
   start: number;
   end: number;
   author: "user" | "haggy";
-  handoff?: {status:"pending"|"uncertain"|"sent";name?:string;jobId?:string};
+  handoff?: {status:"pending"|"uncertain"|"sent";name?:string;jobId?:string;transport?:"local"|"desktop";deviceId?:string;requestedAt?:number;expiresAt?:number;desktopState?:import("./living-film-desktop").DesktopJobState};
   resultTakeId?: string;
 };
 
