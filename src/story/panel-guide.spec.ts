@@ -11,6 +11,7 @@ test("Simple shows fewer groups but never hides the open one", () => {
   const simple = railFor("simple", "timing").map((g) => g.id);
   assert.ok(simple.length < GROUPS.length);
   assert.ok(!simple.includes("reshoot"));
+  assert.ok(simple.includes("review"),"Layer repair is accessible in Simple");
   assert.ok(railFor("simple", "reshoot").some((g) => g.id === "reshoot"));
 });
 

@@ -18,6 +18,7 @@ const tools=await client.listTools();if(!tools.tools.some(t=>t.name==='edit_shot
 const read=await client.callTool({name:'read_board',arguments:{project}});
 const text=(read.content as {type:string;text?:string}[]).find(c=>c.type==='text')?.text??'{}';const board=JSON.parse(text);
 if(!board.shots?.[0]?.id)throw Error('Fixture needs one shot.');
+if(board.shots[0].shows==='video'){const review=await client.callTool({name:'review_shot_frames',arguments:{project,board:board.board.id,shot:board.shots[0].id}});const image=(review.content as {type:string;data?:string;mimeType?:string}[]).find(c=>c.type==='image');if(review.isError||image?.mimeType!=='image/jpeg'||image.data!=='/9j/AAAA')throw Error('Missing real MCP image content block.');}
 const outside=await client.callTool({name:'read_board',arguments:{project:'another-project'}});if(!outside.isError)throw Error('Cross-project tool call was allowed.');
 const edit=await client.callTool({name:'edit_shots',arguments:{project,edits:[{shot:board.shots[0].id,seconds:2}]}});if(edit.isError)throw Error('MCP edit failed.');
 if(provider==='claude'){write({type:'stream_event',event:{type:'content_block_delta',delta:{type:'text_delta',text:'The opening now holds for two seconds.'}}});write({type:'result',subtype:'success',is_error:false});}

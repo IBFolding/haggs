@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { runTool, type ToolContext } from "../story/agent-tools";
+import {captureReviewFrames,reviewImageResult} from "../story/review-frames";
 import { defaultKv } from "../story/kv";
 import type { Project } from "../story/model";
 import { createProjectStore } from "../story/store";
@@ -27,6 +28,11 @@ type Line = { who: "you" | "claude" | "change" | "error"; text: string; undo?: P
 
 export const PROJECT_SAVED = "haggs:project-saved";
 const OPEN_PRODUCER = "haggs:open-producer";
+const REVIEW_PRODUCER="haggs:review-shot";
+export function openHaggyReview(project:string,board:string|undefined,shot:string,time:number,candidate?:string){
+ const text=candidate?`Compare the original active shot ${shot} with inactive repair take ${candidate} in project ${project}${board?`, board ${board}`:""} at ${time.toFixed(2)}s. Review actual frames of both using review_shot_frames (pass take ID for the candidate). Explain whether the specific defect is fixed, without selecting or modifying either take. If uncertain, say so. No generation.`:`Review shot ${shot} in project ${project}${board?`, board ${board}`:""} around ${time.toFixed(2)}s. Inspect its actual video frames and any saved feedback. If a visible defect needs fixing, propose one precise layer repair for its affected interval; preserve the rest. If uncertain, ask. No generation.`;
+ window.dispatchEvent(new CustomEvent(REVIEW_PRODUCER,{detail:{text,project,id:crypto.randomUUID()}}));
+}
 /** Opens Haggy from anywhere: the header's Ask Haggy. */
 export function openProducer() {
   window.dispatchEvent(new Event(OPEN_PRODUCER));
@@ -57,6 +63,7 @@ export function Producer() {
   const [history, setHistory] = useState<Msg[]>([]);
   const [lines, setLines] = useState<Line[]>([]);
   const [draft, setDraft] = useState("");
+  const [reviewDraft,setReviewDraft]=useState<{text:string;project:string;id:string}|null>(null);
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const kv = useMemo(() => defaultKv(), []);
@@ -75,7 +82,11 @@ export function Producer() {
   }, []);
   useEffect(() => {
     try {
-      sessionStorage.setItem(STORE, JSON.stringify({ history: history.slice(-120), lines: lines.slice(-80).map(({ undo: _u, ...l }) => l) }));
+      const persisted=history.slice(-120).map(message=>({...message,content:Array.isArray(message.content)?message.content.map(block=>{
+        if(block.type!=="tool_result"||!Array.isArray(block.content))return block;
+        return {...block,content:block.content.map(part=>part.type==="image"?{type:"text" as const,text:"Previously approved frame sample omitted from saved chat. Request a new sample if needed."}:part)};
+      }):message.content}));
+      sessionStorage.setItem(STORE, JSON.stringify({ history: persisted, lines: lines.slice(-80).map(({ undo: _u, ...l }) => l) }));
     } catch {
       // A long conversation can outgrow session storage; it still works until reload.
     }
@@ -107,12 +118,27 @@ export function Producer() {
           .sort((a, b) => b.score - a.score || b.e.usage - a.e.usage)
           .map(({ e }) => ({ name: e.name, title: e.title, description: e.description.slice(0, 200) }));
       },
+      reviewFrames: async (source,center) => {
+        if(!window.confirm("Send three sampled frames from this video take to your selected AI for review? No audio or full video is sent.")) throw Error("The person declined visual review. Do not retry.");
+        return captureReviewFrames(source,center);
+      },
       open: (p) => router.push(p),
     }),
     [store, kv, router],
   );
 
   const personal=usePersonalHaggy(ctx,open&&engine==="personal");
+  useEffect(()=>{
+    const show=(event:Event)=>{
+      const detail=(event as CustomEvent).detail;
+      if(!detail||typeof detail.text!=="string"||typeof detail.project!=="string"||typeof detail.id!=="string")return;
+      if(busy||personal.busy||personal.recoverable)return;
+      setOpen(true);setDraft(detail.text);setReviewDraft(detail);
+      if(engine==="personal"&&personal.contextProject!==detail.project)personal.setContextProject(detail.project);
+    };
+    window.addEventListener(REVIEW_PRODUCER,show);
+    return()=>window.removeEventListener(REVIEW_PRODUCER,show);
+  },[busy,personal,engine]);
 
   async function send() {
     const text = draft.trim();
@@ -147,7 +173,8 @@ export function Producer() {
             const change = out.change;
             setLines((l) => [...l, { who: "change", text: change.label, undo: change.before }]);
           }
-          results.push({ type: "tool_result", tool_use_id: call.id, content: JSON.stringify(out.result).slice(0, 60_000), ...(out.error ? { is_error: true } : {}) });
+          const visual=call.name==="review_shot_frames"&&!out.error?reviewImageResult(out.result):null;
+          results.push({type:"tool_result",tool_use_id:call.id,content:visual?[{type:"text",text:JSON.stringify(visual.metadata)},{type:"image",source:{type:"base64",media_type:"image/jpeg",data:visual.image.data}}]:JSON.stringify(out.result).slice(0,60000),...(out.error?{is_error:true}:{})});
         }
         // Every result goes back in one message, in the order Claude asked.
         convo = [...convo, { role: "user", content: results }];
@@ -178,7 +205,7 @@ export function Producer() {
             <button className="plain" onClick={() => setOpen(false)} aria-label="Close">Close</button>
           </header>
           <label className="haggy-engine">Haggy connection<select value={engine} disabled={busy||personal.busy||personal.recoverable} onChange={e=>setEngine(e.target.value as 'api'|'personal')}><option value="personal">Connect my AI · Claude / Codex</option><option value="api">Claude API key</option></select></label>
-          {engine==='personal'?<PersonalHaggy ai={personal}/>:<>
+          {engine==='personal'?<PersonalHaggy ai={personal} draftRequest={reviewDraft}/>:<>
           <div className="producer-log" aria-live="polite">
             {!lines.length && (
               <div className="producer-hello">

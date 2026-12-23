@@ -46,8 +46,8 @@ test('pairing is one-use, session is origin-bound, hostile origins and rebinding
  }finally{s.app.stop();}
 });
 for(const provider of ['claude','codex'] as const)test(`${provider}: real MCP transport edits only the selected project, replays events without another runner and preserves Undo`,async()=>{
- const s=await setup(),store=createProjectStore(memoryKv()),p={...createProject('MCP fixture'),shots:[{...newShot(),beat:'She reaches the door.',seconds:3}]};await store.save(p);let before:typeof p|undefined,edits=0;
- const ctx:ToolContext={list:()=>store.list(),load:async id=>await store.load(id)??null,save:async project=>{edits++;await store.save(project);},sheets:async()=>null,workflows:async()=>[],open:()=>{}};
+ const s=await setup(),store=createProjectStore(memoryKv()),p={...createProject('MCP fixture'),shots:[{...newShot(),beat:'She reaches the door.',seconds:3,render:{url:'/api/local/fixture.mp4',kind:'video' as const,promptHash:'fixture',at:1,usd:null}}]};await store.save(p);let before:typeof p|undefined,edits=0;
+ const ctx:ToolContext={list:()=>store.list(),load:async id=>await store.load(id)??null,save:async project=>{edits++;await store.save(project);},sheets:async()=>null,workflows:async()=>[],open:()=>{},reviewFrames:async source=>{assert.equal(source.url,'/api/local/fixture.mp4');return {data:'/9j/AAAA',mimeType:'image/jpeg',times:[.3,1.5,2.7],width:480,height:864};}};
  try{
   const turn={id:crypto.randomUUID(),provider,messages:[{role:'user',text:'Shorten the opening.'}],context:{page:'/editor',project:p.id}};
   const created=await s.post('/turn',turn,s.token);assert.equal(created.status,202);assert.equal((await s.post('/turn',turn,s.token)).status,200);

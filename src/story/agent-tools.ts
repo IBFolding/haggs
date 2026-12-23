@@ -4,6 +4,8 @@ import { moveShot, type Project, type ProjectSummary, type VoiceLine } from "./m
 import { applyBoardProposal, validateBoardProposal } from "./proposed-board";
 import { sheetsView, normalizeSheets } from "../sheets/sheets";
 import { takesOf } from "./takes";
+import { makeLayerRepair, repairSource, repairTakeSource, repairSourceRevision, sameRepairSource } from "./layer-repair";
+import type {ReviewFrameSheet} from "./review-frames";
 
 /**
  * What the in-app producer can do, run in the browser against the person's
@@ -19,6 +21,7 @@ export type ToolContext = {
   sheets(id: string): Promise<Sheets | null>;
   workflows(query: string): Promise<{ name: string; title: string; description: string }[]>;
   open(path: string): void;
+  reviewFrames?: (source: import("./layer-repair").RepairSource,center?:number)=>Promise<ReviewFrameSheet>;
 };
 
 export type ToolOutcome = { result: unknown; change?: { label: string; before: Project }; error?: boolean };
@@ -60,9 +63,33 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
           result: {
             project: p.name,
             board: { id: board.id, name: board.name },
-            shots: board.shots.map((s, i) => ({ id: s.id, n: i + 1, beat: s.beat.slice(0, 200), seconds: s.seconds, shows: s.render?.kind ?? "nothing", takes: takesOf(s).length, kept: s.locked === true, voice: (s.voices ?? []).map((v) => `${v.speaker}: ${v.text}${v.url ? "" : " (not spoken yet)"}`) })),
+            shots: board.shots.map((s, i) => ({ id: s.id, n: i + 1, beat: s.beat.slice(0, 200), seconds: s.seconds, shows: s.render?.kind ?? "nothing", takes: takesOf(s).length, kept: s.locked === true, feedback:(s.review??[]).map(n=>({id:n.id,at:n.at,text:n.text,fix:n.fix,status:n.status,target:n.repair?.target,resultTakeId:n.repair?.resultTakeId})), voice: (s.voices ?? []).map((v) => `${v.speaker}: ${v.text}${v.url ? "" : " (not spoken yet)"}`) })),
           },
         };
+      }
+      case "review_shot_frames": {
+        const p=await project(ctx,input.project), board=shotsOf(p,input.board);
+        const shot=board.shots.find(s=>s.id===input.shot);
+        const take=typeof input.take==="string"?input.take:undefined;
+        const source=shot&&repairTakeSource(shot,take);
+        if(!shot||!source||!ctx.reviewFrames) throw Error("Select a video and connect Haggy in the browser for real frame review.");
+        const center=input.time===undefined?undefined:input.time;
+        if(center!==undefined&&typeof center!=="number")throw Error("Review time must be seconds relative to the shot.");
+        const frameSheet=await ctx.reviewFrames(source,center);
+        const latest=await project(ctx,input.project), current=shotsOf(latest,board.id).shots.find(s=>s.id===shot.id);
+        if(!current||!sameRepairSource(repairTakeSource(current,take),source))throw Error("The source changed during review. Inspect the current take.");
+        return {result:{shot:shot.id,take:take??"active",revision:await repairSourceRevision(source),frameSheet,seconds:source.seconds,note:"Actual sampled video frames only, no audio or continuous motion. Flag specific visible defects; do not infer from missing frames."}};
+      }
+      case "propose_layer_fix": {
+        const p=await project(ctx,input.project), board=shotsOf(p,input.board);
+        const shot=board.shots.find(s=>s.id===input.shot), source=shot&&repairSource(shot);
+        if(!shot||!source)throw Error("Select a rendered video shot.");
+        if(typeof input.revision!=="string"||input.revision!==await repairSourceRevision(source))throw Error("Review the current take first; this proposal must match the source.");
+        const note=makeLayerRepair(shot,{target:input.target,instructions:input.instructions,start:input.start,end:input.end},"haggy");
+        const duplicate=(shot.review??[]).find(n=>n.repair&&sameRepairSource(n.repair.source,source)&&n.repair.target===note.repair!.target&&n.repair.start===note.repair!.start&&n.repair.end===note.repair!.end&&n.fix===note.fix);
+        if(duplicate)return {result:{id:duplicate.id,note:"This proposed repair is already in Review."}};
+        await ctx.save(withBoard(p,board.id,board.shots.map(s=>s.id===shot.id?{...s,review:[...(s.review??[]),note]}:s)));
+        return {result:{id:note.id,note:"Saved as a proposed layer repair in Review. No media, prompt, cost or take changed; the user confirms mask and generation."},change:{label:`Proposed repair to ${note.repair!.target}`,before:p}};
       }
       case "read_sheets": {
         const p = await project(ctx, input.project);

@@ -12,6 +12,9 @@ import { groupAfter, groupById, groupForTab, railFor, suggestNext, type GroupId,
 import { DropZone } from "../../../drop-zone";
 import { uploadFile } from "../../../upload-client";
 import { ReviewPanel } from "./review-panel";
+import { LivingFilmPanel } from "./living-film-panel";
+import { LayerRepairPanel } from "./layer-repair-panel";
+import { addLivingFilmReviewTake } from "../../../../story/living-film";
 import { ExportTargets } from "./export-targets";
 import { presetById } from "../../../../story/export-presets";
 import { LookPicker } from "./fx-picker";
@@ -50,7 +53,7 @@ import { addCutdown } from "../../../../story/cutdown";
 import { createProjectStore } from "../../../../story/store";
 import { createSaveQueue } from "../../../../story/use-autosave";
 import { Nav, openKeys } from "../../../nav";
-import { PROJECT_SAVED } from "../../../agent";
+import { PROJECT_SAVED, openHaggyReview } from "../../../agent";
 import { ProjectTabs } from "../../../project-tabs";
 import { creditsText } from "../../../../story/price-text";
 import "./panel-layout.css";
@@ -779,7 +782,7 @@ export function Editor({ id, boardId, classic = false, renderEnabled = false }: 
                     </div>
                     <GuideCard rail={rail} visited={visited} open={group} suggested={suggested} onOpen={openGroup} primaryGoesTo={group === "cut" || group === "more" ? undefined : groupAfter(group, rail)?.id} />
             <div className="ed-side-body">
-              {tab === "passes" && shot ? <PassPanel key={shot.id} project={project} shot={shot} onShot={onShot} /> : tab === "review" ? <ReviewPanel shots={project.shots} selectedId={selected?.shotId ?? null} time={Math.max(0, Math.min(selected?.seconds ?? 0, t - (selected?.start ?? 0)))} onShot={onShot} onSelect={(shotId) => { setPicked(shotId); const clip = cut.clips.find(c => c.shotId === shotId); if(clip) seek(clip.start); }} /> : tab === "titles" ? (
+              {tab === "passes" && shot ? <PassPanel key={shot.id} project={project} shot={shot} onShot={onShot} /> : tab === "review" ? <>{selected?.kind==="video"&&shot&&shot.id===selected.shotId&&<LayerRepairPanel key={selected.shotId+":"+selected.url+":"+selected.from+":"+selected.seconds} shot={shot} time={Math.max(0,Math.min(selected.seconds,t-selected.start))} onAsk={(candidate,reviewAt)=>void saveBeforeGrey().then(ok=>{if(ok)openHaggyReview(project.id,boardId,shot.id,reviewAt??Math.max(0,Math.min(selected.seconds,t-selected.start)),candidate);})} onShot={onShot} hasReturn={id=>!!now.current?.shots.find(s=>s.id===selected.shotId)?.takes?.some(t=>t.id===id)} onReturn={(source,result)=>{if(!now.current?.shots.some(s=>s.id===source.shotId))throw Error("That shot is no longer in the cut.");apply(current=>({...current,shots:current.shots.map(s=>s.id===source.shotId?addLivingFilmReviewTake(s,source,result):s)}),true);}}/>}<ReviewPanel shots={project.shots} selectedId={selected?.shotId ?? null} time={Math.max(0, Math.min(selected?.seconds ?? 0, t - (selected?.start ?? 0)))} onShot={onShot} onSelect={(shotId) => { setPicked(shotId); const clip = cut.clips.find(c => c.shotId === shotId); if(clip) seek(clip.start); }} /></> : tab === "titles" ? (
                 <div className="tracks">
                   <p className="takes-note">Words laid over the picture for a few seconds, from the playhead. Several lines are fine.</p>
                   <textarea value={title.text} rows={3} maxLength={200} onChange={(e) => setTitle({ ...title, text: e.target.value })} placeholder={"ELLIS\nThe night shift"} aria-label="Title words" />
@@ -928,7 +931,10 @@ export function Editor({ id, boardId, classic = false, renderEnabled = false }: 
                     {tab === "voice" && <VoiceLines shot={shot} project={project} onChange={(voices) => onShot(shot.id, (s2) => ({ ...s2, voices }))} />}
 
                     {tab === "tools" && (
+                      <>
                       <Section name="Edit tools" initial classic={classic}><EditTools project={project} shot={shot} stage={video} playhead={here && here.clip.shotId === shot.id ? (here.clip.from ?? 0) + here.offset : 0} onTake={(shotId, render, origin) => onShot(shotId, (s2) => addTake(s2, render, origin))} incoming={bankPick} onIncoming={() => setBankPick(null)} /></Section>
+                      {selected && <Section name="Living Film Layers" initial={false}><LivingFilmPanel key={selected.shotId+":"+selected.url+":"+selected.from+":"+selected.seconds} source={selected} hasReturn={id=>!!now.current?.shots.find(s=>s.id===selected.shotId)?.takes?.some(t=>t.id===id)} onReturn={(source,result)=>{if(!now.current?.shots.some(s=>s.id===source.shotId))throw new Error("That shot is no longer in the cut. Keep your exported file and add it to the intended shot.");apply(current=>({...current,shots:current.shots.map(s=>s.id===source.shotId?addLivingFilmReviewTake(s,source,result):s)}),true);}}/></Section>}
+                      </>
                     )}
                   </fieldset>
 

@@ -39,7 +39,7 @@ export const GROUPS: Group[] = [
   { id: "voice", label: "Voice", step: "finish", simple: true, tab: "voice", hint: "Voice-over lines for this shot." },
   { id: "sound", label: "Sound", step: "finish", simple: true, tab: "sound", hint: "Soundtrack, effects and the voice mix." },
   { id: "titles", label: "Titles", step: "finish", simple: true, tab: "titles", hint: "Words laid over the picture from the playhead." },
-  { id: "review", label: "Review", step: "finish", simple: false, tab: "review", hint: "Notes and checks on this shot." },
+  { id: "review", label: "Review", step: "finish", simple: true, tab: "review", hint: "Check the shot and fix only the part that needs work." },
   { id: "passes", label: "Passes", step: "finish", simple: false, tab: "passes", hint: "Draft and final generation passes." },
   { id: "more", label: "Roll", step: "finish", simple: true, tab: "shot", hint: "Roll again for a new take, or open the Grey Room." },
 ];

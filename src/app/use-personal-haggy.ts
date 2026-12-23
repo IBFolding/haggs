@@ -60,7 +60,7 @@ export function usePersonalHaggy(ctx:ToolContext,enabled:boolean){
       await request(`/turn/${job.id}/result`,{method:'POST',body:JSON.stringify({id:event.requestId,result:answer.result??null,...(answer.error?{error:true}:{})})});
      }
      if(['done','error','canceled'].includes(event.type)){
-      terminal=true;active.current=null;setBusy(false);setRecoverable(false);setStatus(event.type==='done'?'Connected · reply complete':event.type==='canceled'?'Stopped':'Turn failed');
+      terminal=true;active.current=null;receipts.current={};setBusy(false);setRecoverable(false);setStatus(event.type==='done'?'Connected · reply complete':event.type==='canceled'?'Stopped':'Turn failed');
       if(event.type==='error'&&event.text)setLines(all=>[...all,{who:'error',text:event.text!}]);
      }
      job.cursor=event.seq;persist();

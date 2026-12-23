@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { runTool, type ToolContext } from "./agent-tools";
 import { createProject, newShot, type Project } from "./model";
+import {repairSource, repairSourceRevision} from "./layer-repair";
 
 function world() {
   const p: Project = { ...createProject("Waylight"), boards: [{ id: "b1", name: "Sizzle", kind: "reel", shots: [{ ...newShot(), id: "s1", beat: "Black", seconds: 2 }, { ...newShot(), id: "s2", beat: "Rowan laughs", seconds: 3 }], notes: [] }] };
@@ -64,4 +65,25 @@ test("mistakes come back as errors Claude can read, and only haggs pages can be 
   assert.equal((await runTool("open_page", { path: "/workflows/build?quick=../x" }, ctx)).error, true);
   assert.equal(saved.length, 0, "nothing was saved by a failed edit");
   assert.equal((await runTool("delete_board", {}, ctx)).error, true);
+});
+
+test("Haggy reviews actual-source samples and proposes only a pinned layer repair",async()=>{
+ const {p,ctx,now,saved}=world();
+ const old=now(), board=old.boards![0]!, shot={...board.shots[0]!,render:{url:"/api/local/clip.mp4",kind:"video" as const,at:1,usd:null,promptHash:"test"},seconds:2,trimIn:1};
+ await ctx.save({...old,boards:[{...board,shots:[shot,board.shots[1]!]}]});
+ const frameSheet={data:"/9j/AAAA",mimeType:"image/jpeg" as const,times:[.2,1,1.8],width:480,height:960};
+ const base={project:p.id,board:"b1",shot:"s1"};
+ assert.equal((await runTool("review_shot_frames",base,ctx)).error,true);
+ let sampled=0;
+ const read=await runTool("review_shot_frames",base,{...ctx,reviewFrames:async source=>{sampled++;assert.equal(source.url,shot.render.url);assert.equal(source.from,1);return frameSheet;}});
+ assert.equal(sampled,1);assert.equal(read.error,undefined);
+ const revision=(read.result as {revision:string}).revision;assert.equal(revision,await repairSourceRevision(repairSource(shot)!));
+ const request={...base,revision,target:"hand",instructions:"Correct fingers, preserve pose",start:.5,end:1.5};
+ const proposal=await runTool("propose_layer_fix",request,ctx);assert.equal(proposal.error,undefined);
+ const changed=now().boards![0]!.shots[0]!;
+ assert.equal(changed.render,shot.render);assert.equal(changed.beat,shot.beat);assert.equal(changed.trimIn,1);assert.equal(changed.review?.[0]?.repair?.target,"hand");
+ const count=saved.length;
+ await runTool("propose_layer_fix",request,ctx);assert.equal(saved.length,count,"exact repeat is not duplicated");
+ await ctx.save({...now(),boards:[{...now().boards![0]!,shots:[{...changed,trimIn:1.2},now().boards![0]!.shots[1]!]}]});
+ assert.equal((await runTool("propose_layer_fix",request,ctx)).error,true,"stale source refused");
 });

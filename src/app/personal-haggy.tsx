@@ -1,9 +1,10 @@
 "use client";
 import {useEffect,useRef,useState} from 'react';
 import type {usePersonalHaggy} from './use-personal-haggy';
-export function PersonalHaggy({ai}:{ai:ReturnType<typeof usePersonalHaggy>}){
+export function PersonalHaggy({ai,draftRequest}:{ai:ReturnType<typeof usePersonalHaggy>;draftRequest?:{text:string;id:string}|null}){
  const [endpoint,setEndpoint]=useState('http://127.0.0.1:3211'),[code,setCode]=useState(''),[text,setText]=useState(''),[pairing,setPairing]=useState(false);
  const end=useRef<HTMLDivElement>(null);
+ useEffect(()=>{if(draftRequest)setText(draftRequest.text);},[draftRequest]);
  useEffect(()=>{end.current?.scrollIntoView({block:'nearest'});},[ai.lines,ai.busy]);
  return <>
   <details className="haggy-connection" open={!ai.connection} key={ai.connection?'paired':'unpaired'}><summary>{ai.connection?`${ai.provider==='claude'?'Claude Code':'Codex'} · ${ai.status}`:'Connect your AI'}</summary><section aria-label="Your AI connection">

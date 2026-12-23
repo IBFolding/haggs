@@ -36,6 +36,8 @@ export type ShotReview = {
   text: string;
   fix: string;
   status: "open" | "approved" | "applied";
+  /** Separate local layer-repair brief; never a full-shot rerender instruction. */
+  repair?: import("./layer-repair").LayerRepair;
 };
 
 export type Shot = {
