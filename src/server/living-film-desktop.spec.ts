@@ -90,7 +90,7 @@ test("owner-private queue preflights metadata only, poll cannot widen scope, exa
  assert.equal(w.reads,0);
  const responses=await Promise.all([w.desktop(request({op:"claim",id:J,claimToken:job.claimToken},"native",a.deviceToken)),w.desktop(request({op:"claim",id:J,claimToken:job.claimToken},"native",a.deviceToken))]);
  assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);const good=responses.find(r=>r.status===200)!;
- assert.equal(good.headers.get("content-type"),"video/mp4");assert.equal(good.headers.get("content-length"),String(clip.length));assert.equal(good.headers.get("location"),null);assert.equal(good.headers.get("set-cookie"),null);assert.equal(good.headers.get("access-control-allow-origin"),null);assert.deepEqual(new Uint8Array(await good.arrayBuffer()),clip);assert.equal(w.reads,1);
+ assert.equal(good.headers.get("content-type"),"video/mp4");assert.equal(good.headers.get("content-length"),String(clip.length));assert.equal(good.headers.get("x-haggs-source-length"),String(clip.length));assert.match(good.headers.get("cache-control")??"",/no-transform/);assert.equal(good.headers.get("location"),null);assert.equal(good.headers.get("set-cookie"),null);assert.equal(good.headers.get("access-control-allow-origin"),null);assert.deepEqual(new Uint8Array(await good.arrayBuffer()),clip);assert.equal(w.reads,1);
  assert.equal((await w.browser(request({op:"status",expectedOwner:B,id:J},"b"))).status,409);
  assert.equal((await w.browser(request({op:"revoke",expectedOwner:B,deviceId:a.deviceId},"b"))).status,409);
  assert.equal((await w.browser(request({op:"revoke",expectedOwner:A,deviceId:a.deviceId}))).status,200);

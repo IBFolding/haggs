@@ -87,7 +87,8 @@ export async function boundedVideo(response:Response|null,expected?:{size:number
  const bounded=response.body.pipeThrough(new TransformStream<Uint8Array,Uint8Array>({transform(chunk,controller){
    sent+=chunk.byteLength;if(sent>size||sent>MAX_SOURCE_BYTES){controller.error(new Error("Source size changed."));return;}controller.enqueue(chunk);
  },flush(controller){if(sent!==size)controller.error(new Error("Source size changed."));}}));
- return new Response(bounded,{headers:{...NO_STORE,"Content-Type":mime,"Content-Length":String(size)}});
+ // The application length survives HTTP/2/chunked edge framing even when Content-Length is stripped.
+ return new Response(bounded,{headers:{...NO_STORE,"Cache-Control":"private, no-store, no-transform","Content-Type":mime,"Content-Length":String(size),"X-Haggs-Source-Length":String(size)}});
 }
 type Deps={store:Store;read:Read;inspect:Inspect;verify:(req:Request)=>Promise<User|null>;secret:string;now?:()=>number;limit?:(key:string,max:number,ms:number)=>boolean;secure?:(req:Request)=>boolean};
 export function desktopHandlers(deps:Deps){
