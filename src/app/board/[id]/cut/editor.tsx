@@ -402,6 +402,7 @@ export function Editor({ id, boardId, classic = false, renderEnabled = false }: 
   const openGroup = (id: GroupId) => { if (toolsCollapsed) { setToolsCollapsed(false); try { localStorage.setItem("haggs.cut.toolsCollapsed", "false"); } catch { /* Session-only preference. */ } } setGroup(id); setVisited((v) => (v.includes(id) ? v : [...v, id])); };
   const [mediaBusy, setMediaBusy] = useState(false);
   const takePick = useRef<HTMLInputElement>(null);
+  const privateTakePick = useRef<HTMLInputElement>(null);
   const [mediaNote, setMediaNote] = useState<string | null>(null);
   /** Reshoot has two ways in: from the footage you have, or blocked out in grey first. */
   const [reshootMode, setReshootMode] = useState<"footage" | "grey">("footage");
@@ -516,13 +517,13 @@ export function Editor({ id, boardId, classic = false, renderEnabled = false }: 
   const shot = selected ? project.shots.find((s) => s.id === selected.shotId) : undefined;
 
   /** A file dropped or chosen in "Add media or a second image": an image joins this shot's reference images, a clip becomes a take. Nothing here is paid. */
-  async function addMedia(files: File[]) {
+  async function addMedia(files: File[], requirePrivate = false) {
     const file = files[0];
     const target = selected?.shotId;
     if (!file || !target) return;
     setMediaBusy(true); setMediaNote(null);
     try {
-      const made = await uploadFile(file);
+      const made = await uploadFile(file, {requirePrivate});
       if (!made.ok) { setMediaNote(made.reason); return; }
       if (made.kind === "image") {
         const have = project?.shots.find((x) => x.id === target)?.refs ?? [];
@@ -977,6 +978,7 @@ export function Editor({ id, boardId, classic = false, renderEnabled = false }: 
               {selected && shot && (
                 <>
                       <div className="ed-takes-head"><b>Takes <span>({takesOf(shot).length})</span></b><button type="button" className="plain" disabled={mediaBusy} onClick={() => takePick.current?.click()}>Add take +</button></div>
+                      {process.env.NEXT_PUBLIC_HOSTED === "1" && process.env.NEXT_PUBLIC_LIVING_FILM_DESKTOP_PAIRING === "1" && <><button type="button" className="pill" disabled={mediaBusy} onClick={() => privateTakePick.current?.click()}>Add private video</button><p className="takes-note">Use a private video for one-click Living Film desktop repair.</p><input ref={privateTakePick} type="file" hidden accept="video/mp4,video/webm,video/quicktime" aria-label="Add private video" onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void addMedia([f],true);}} /></>}
                       <input ref={takePick} type="file" hidden accept="video/*,image/*" aria-label="Add a take" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void addMedia([f]); }} />
                       <div className="takes" role="group" aria-label="Takes">
                         {takesOf(shot).map((take, i) => {

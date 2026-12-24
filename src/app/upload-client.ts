@@ -26,11 +26,12 @@ export async function uploadFile(file: File, options: {requirePrivate?:boolean} 
     try {
       const owner = await ownerFolder();
       if(options.requirePrivate&&owner==='guest')return {ok:false,reason:'Sign in before restoring private project media. Nothing was uploaded.'};
-      const config = await fetch("/api/blob/upload", { cache: "no-store" }).then(r => r.json()) as { access?: string };
+      const config = await fetch("/api/blob/upload", { cache: "no-store" }).then(r => r.json()) as { access?: string; privateAvailable?: boolean };
       if (config.access !== "public" && config.access !== "private") throw new Error("Storage setup is unavailable.");
-      if(options.requirePrivate&&config.access!=='private')return {ok:false,reason:'Private storage is not configured on this deployment. Nothing was uploaded. Keep your production pack as a backup.'};
-      const made = await upload(`haggs/${owner}/uploads/${crypto.randomUUID()}/upload-${file.name.replace(/[^\w.-]+/g, "-").slice(-80)}`, file, { access: config.access, handleUploadUrl: config.access === "private" ? "/api/blob/private-upload" : "/api/blob/upload", clientPayload: JSON.stringify({size:file.size}) });
-      return { ok: true, url: config.access === "private" ? privateMediaUrl(made.pathname) : made.url, kind, name: file.name };
+      if(options.requirePrivate&&config.access!=='private'&&config.privateAvailable!==true)return {ok:false,reason:'Private storage is not configured on this deployment. Nothing was uploaded. Keep your production pack as a backup.'};
+      const access = options.requirePrivate ? "private" : config.access;
+      const made = await upload(`haggs/${owner}/uploads/${crypto.randomUUID()}/upload-${file.name.replace(/[^\w.-]+/g, "-").slice(-80)}`, file, { access, handleUploadUrl: access === "private" ? "/api/blob/private-upload" : "/api/blob/upload", clientPayload: JSON.stringify({size:file.size}) });
+      return { ok: true, url: access === "private" ? privateMediaUrl(made.pathname) : made.url, kind, name: file.name };
     } catch (caught) {
       return { ok: false, reason: caught instanceof Error ? caught.message : "The file couldn't be added." };
     }

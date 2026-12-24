@@ -4,7 +4,7 @@ import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { ownerOf, requestToken, verifyUser } from "./auth";
 import { privateBlobToken } from "./private-media";
 import { privateMediaUrl } from "./private-media-url";
-import { privateMediaWrites } from "./media-storage-config";
+import { privateMediaWrites, desktopPrivateUploads } from "./media-storage-config";
 import { allow, caller } from "./limit";
 
 /**
@@ -17,7 +17,7 @@ export async function handleBlobUpload(request: Request, privateStore: boolean) 
   if (!token) return Response.json({ ok: false, reason: "File uploads here need the hosted file store." }, { status: 404 });
   const body = await request.json().catch(() => null) as HandleUploadBody | null;
   if (!body) return Response.json({ ok: false, reason: "Invalid upload request." }, { status: 400 });
-  if (body.type !== "blob.upload-completed" && privateStore !== privateMediaWrites()) return Response.json({ ok: false, reason: "Upload destination changed. Reload and try again." }, { status: 503 });
+  if (body.type !== "blob.upload-completed" && (privateStore ? !privateMediaWrites() && !desktopPrivateUploads() : privateMediaWrites())) return Response.json({ ok: false, reason: "Upload destination changed. Reload and try again." }, { status: 503 });
   // SDK verifies the completion callback signature; only token requests require browser origin.
   const origin = request.headers.get("origin");
   const host = request.headers.get("host");

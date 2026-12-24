@@ -1,6 +1,6 @@
 # Living Film desktop pairing — staged implementation
 
-Not enabled in production. The private desktop companion performs the actual editing; Haggs only handles approved clip handoff and the existing private result import. No public worker distribution, remote execution, automatic generation, general account token, or new cloud compute service.
+The private desktop companion performs the actual editing; Haggs only handles approved clip handoff and the existing private result import. No public worker distribution, remote execution, automatic generation, general account token, or new cloud compute service.
 
 ## Device authorization
 
@@ -36,3 +36,7 @@ HAGGS_PAIRING_TEST_WORKDIR=/path/to/external-test-dir \
 PG_BIN=/path/to/postgresql/bin node scripts/test-living-film-desktop-db.mjs
 ```
 Creates and stops its own Unix-socket-only PostgreSQL cluster, no live DSN or account data. Also run the unit tests and a production build with flags off before release.
+
+## Narrow private upload rollout
+
+While ordinary public-store writes remain unchanged, the enabled pairing path exposes **Add private video** in the Editor. The server advertises private uploads only with the pairing flag and dedicated private credential configured; owner-authenticated new private source and returned take uploads use the explicit private endpoint. Normal uploads retain the existing destination. The private route rejects new tokens when both modes are off, but signed completion callbacks remain supported. This avoids changing normal save and sharing behavior before the separate private-media sharing migration and its acceptance tests. Private sources are not automatically published. Existing public files and their credentials remain untouched.
