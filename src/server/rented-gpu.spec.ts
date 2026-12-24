@@ -24,7 +24,7 @@ test('sealed connections are opaque, bound to account, tamper checked and expire
   assert.ok(!sealed.includes(token));
   assert.deepEqual(unsealConnection(sealed,'owner-a'),connection);
   assert.equal(unsealConnection(sealed,'owner-b'),undefined);
-  assert.equal(unsealConnection('x'+sealed.slice(1),'owner-a'),undefined);
+  assert.equal(unsealConnection((sealed[0]==='x'?'y':'x')+sealed.slice(1),'owner-a'),undefined);
   assert.equal(unsealConnection(sealConnection({...connection,expires:0}),'owner-a'),undefined);
 });
 test('connection check requires authentication and a real catalog; never submits a prompt',async()=>{
